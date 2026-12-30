@@ -57,6 +57,7 @@ class Compiler {
             MACROFUNCTION,
             MACROFDONE,
             MACROEXECUTE,
+            WAIT,
         };
         struct ConditionalMetadata {
             uint16_t labelId;
@@ -103,73 +104,83 @@ class Compiler {
         std::set<std::string> _definedFunctions;
         std::set<std::string> _definedVariables;
         std::set<std::string> _definedMarks;
-        InstructionType getInstructionType(const std::vector<std::string>& tokensVector) {
-            if (tokensVector.empty()) return InstructionType::INVALID;
-            if (tokensVector[0] == "new" &&
-                tokensVector.size() >= 2 &&
-                tokensVector[1] == "array") {
-                return InstructionType::NEWARRAY;
+        InstructionType getInstructionType(const std::vector<std::string>& tokens) {
+            if (tokens.empty()) return InstructionType::INVALID;
+            const auto& op = tokens[0];
+            const auto count = tokens.size();
+            if (count == 1) {
+                if (op == "#terminateCompilation") return InstructionType::TERMNINATECOMPILATION;
+                if (op == "#fdone") return InstructionType::MACROFDONE;
+                if (op == "#done") return InstructionType::COMPILETIMEDONE;
+                if (op == "fdone") return InstructionType::FDONE;
+                if (op == "newline") return InstructionType::NEWLINE;
+                if (op == "done") return InstructionType::DONE;
+                if (op == "nothing") return InstructionType::NOTHING;
+                return InstructionType::INVALID;
             }
-            if (tokensVector[0] == "get" &&
-                tokensVector.size() >= 2 &&
-                tokensVector[1] == "element") {
+            if (op == "new" && tokens[1] == "array") {
+                if (count == 6 && tokens[3] == "with" && tokens[5] == "elements") {
+                    return InstructionType::NEWARRAY;
+                }
+                return InstructionType::INVALID;
+            }
+            if (op == "set" && tokens[1] == "element") {
+                if (count == 9 && tokens[3] == "from" && tokens[4] == "array" &&
+                    tokens[6] == "to" && tokens[7] == "be") {
+                    return InstructionType::SETELEMENT;
+                }
+                return InstructionType::INVALID;
+            }
+            if (op == "get" && count == 11 && tokens[1] == "element" &&
+                tokens[3] == "from" && tokens[4] == "array" && tokens[6] == "and" &&
+                tokens[7] == "put" && tokens[8] == "it" && tokens[9] == "into") {
                 return InstructionType::GETELEMENT;
             }
-            if (tokensVector[0] == "set" &&
-                tokensVector.size() >= 2 &&
-                tokensVector[1] == "element") {
-                return InstructionType::SETELEMENT;
+            if (count == 2) {
+                if (op == "new") return InstructionType::NEW;
+                if (op == "print") return InstructionType::PRINT;
+                if (op == "read") return InstructionType::READ;
+                if (op == "exit") return InstructionType::EXIT;
+                if (op == "mark") return InstructionType::MARK;
+                if (op == "execute") return InstructionType::EXECUTE;
+                if (op == "#execute") return InstructionType::MACROEXECUTE;
+                if (op == "else" && tokens[1] == "do") return InstructionType::ELSE;
             }
-            if (tokensVector[0] == "go" &&
-                tokensVector.size() >= 2 &&
-                tokensVector[1] == "to") {
-                return InstructionType::GOTO;
+            if (count == 3) {
+                if (op == "go" && tokens[1] == "to") return InstructionType::GOTO;
+                if (op == "function" && tokens[2] == "does") return InstructionType::FUNCTION;
+                if (op == "#function" && tokens[2] == "does") return InstructionType::MACROFUNCTION;
             }
-            if (tokensVector[0] == "if" &&
-                tokensVector.size() >= 4 &&
-                tokensVector[3] == "greater") {
-                return InstructionType::IFGREATER;
+            if (count == 4) {
+                if (op == "add" && tokens[2] == "to") return InstructionType::ADD;
+                if (op == "subtract" && tokens[2] == "from") return InstructionType::SUBTRACT;
+                if (op == "multiply" && tokens[2] == "by") return InstructionType::MULTIPLY;
+                if (op == "divide" && tokens[2] == "by") return InstructionType::DIVIDE;
+                if (op == "#editMacro" && tokens[2] == "to") return InstructionType::EDITMACRO;
             }
-            if (tokensVector[0] == "if" &&
-                tokensVector.size() >= 4 &&
-                tokensVector[3] == "less") {
-                return InstructionType::IFLESS;
+            if (op == "set" && count == 5 && tokens[2] == "to" && tokens[3] == "be") {
+                return InstructionType::SET;
             }
-            if (tokensVector[0] == "#macro") return InstructionType::MACRO;
-            if (tokensVector[0] == "#compileTimeInfo") return InstructionType::COMPILETIMEINFO;
-            if (tokensVector[0] == "#compileTimeWarning") return InstructionType::COMPILETIMEWARNING;
-            if (tokensVector[0] == "#compileTimeError") return InstructionType::COMPILETIMEERROR;
-            if (tokensVector[0] == "#compileTimeDebug") return InstructionType::COMPILETIMEDEBUG;
-            if (tokensVector[0] == "#editMacro") return InstructionType::EDITMACRO;
-            if (tokensVector[0] == "#terminateCompilation") return InstructionType::TERMNINATECOMPILATION;
-            if (tokensVector[0] == "#function") return InstructionType::MACROFUNCTION;
-            if (tokensVector[0] == "#fdone") return InstructionType::MACROFDONE;
-            if (tokensVector[0] == "#execute") return InstructionType::MACROEXECUTE;
-            if (tokensVector[0] == "info") return InstructionType::INFO;
-            if (tokensVector[0] == "warning") return InstructionType::WARNING;
-            if (tokensVector[0] == "error") return InstructionType::ERROR;
-            if (tokensVector[0] == "debug") return InstructionType::DEBUG;
-            if (tokensVector[0] == "#if") return InstructionType::COMPILETIMEIF;
-            if (tokensVector[0] == "#done") return InstructionType::COMPILETIMEDONE;
-            if (tokensVector[0] == "function") return InstructionType::FUNCTION;
-            if (tokensVector[0] == "fdone") return InstructionType::FDONE;
-            if (tokensVector[0] == "execute") return InstructionType::EXECUTE;
-            if (tokensVector[0] == "printString") return InstructionType::PRINTSTRING;
-            if (tokensVector[0] == "print") return InstructionType::PRINT;
-            if (tokensVector[0] == "newline") return InstructionType::NEWLINE;
-            if (tokensVector[0] == "new") return InstructionType::NEW;
-            if (tokensVector[0] == "set") return InstructionType::SET;
-            if (tokensVector[0] == "add") return InstructionType::ADD;
-            if (tokensVector[0] == "subtract") return InstructionType::SUBTRACT;
-            if (tokensVector[0] == "multiply") return InstructionType::MULTIPLY;
-            if (tokensVector[0] == "divide") return InstructionType::DIVIDE;
-            if (tokensVector[0] == "exit") return InstructionType::EXIT;
-            if (tokensVector[0] == "done") return InstructionType::DONE;
-            if (tokensVector[0] == "else") return InstructionType::ELSE;
-            if (tokensVector[0] == "if") return InstructionType::IFEQUAL;
-            if (tokensVector[0] == "read") return InstructionType::READ;
-            if (tokensVector[0] == "nothing") return InstructionType::NOTHING;
-            if (tokensVector[0] == "mark") return InstructionType::MARK;
+            if (count == 7 && tokens[2] == "equals" && tokens[3] == "to" &&
+                tokens[5] == "then" && tokens[6] == "do") {
+                if (op == "if") return InstructionType::IFEQUAL;
+                if (op == "#if") return InstructionType::COMPILETIMEIF;
+            }
+            if (op == "if" && count == 8 && tokens[2] == "is" && tokens[4] == "than" &&
+                tokens[6] == "then" && tokens[7] == "do") {
+                if (tokens[3] == "greater") return InstructionType::IFGREATER;
+                if (tokens[3] == "less") return InstructionType::IFLESS;
+            }
+            if (op == "#macro" && count >= 4 && tokens[2] == "is") return InstructionType::MACRO;
+            if (op == "#compileTimeInfo") return InstructionType::COMPILETIMEINFO;
+            if (op == "#compileTimeWarning") return InstructionType::COMPILETIMEWARNING;
+            if (op == "#compileTimeError") return InstructionType::COMPILETIMEERROR;
+            if (op == "#compileTimeDebug") return InstructionType::COMPILETIMEDEBUG;
+            if (op == "info") return InstructionType::INFO;
+            if (op == "warning") return InstructionType::WARNING;
+            if (op == "error") return InstructionType::ERROR;
+            if (op == "debug") return InstructionType::DEBUG;
+            if (op == "printString") return InstructionType::PRINTSTRING;
             return InstructionType::INVALID;
         }
         bool doesTheArrayExist(const std::string& arrayName) {
@@ -294,12 +305,12 @@ class Compiler {
                     tokens.erase(commentPosition, tokens.end());
                 }
                 if (tokens.empty()) { continue; }
-                InstructionType instructionType = getInstructionType(tokens);
-                if (_isSkippingCode && instructionType != InstructionType::COMPILETIMEDONE) { continue; }
-                if (_isInsideAMacroFunction && instructionType != InstructionType::MACROFDONE) {
+                if (_isSkippingCode && tokens[0] != "#done") { continue; }
+                if (_isInsideAMacroFunction && tokens[0] != "#fdone") {
                     _definedMacroFunctions[_currentMacroFunctionName].push_back(line);
                     continue;
                 }
+                const InstructionType instructionType = getInstructionType(tokens);
                 if (!_conditionalMetadataStack.empty() &&
                     instructionType != InstructionType::DONE &&
                     instructionType != InstructionType::ELSE) {
@@ -317,11 +328,6 @@ class Compiler {
                             _needsItoa = true;
                             _needsGetStringLength = true;
                             _needsPrint = true;
-                            if (tokens.size() != 2) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheVariableExist(tokens[1])) {
                                 reportError("Variable " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -357,11 +363,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::NEW:
-                            if (tokens.size() != 2) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (doesTheAnythingAlreadyExist(tokens[1])) {
                                 reportError("Something with the same name as " + tokens[1] + " already exists");
                                 _errorFlag = true;
@@ -380,11 +381,6 @@ class Compiler {
                             _definedVariables.insert(tokens[1]);
                             break;
                         case InstructionType::SET:
-                            if (tokens.size() != 5 || tokens[2] != "to" || tokens[3] != "be") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheVariableExist(tokens[1])) {
                                 reportError("Variable " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -409,11 +405,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::ADD:
-                            if (tokens.size() != 4 || tokens[2] != "to") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheVariableExist(tokens[1])) {
                                 reportError("Variable " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -442,11 +433,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::SUBTRACT:
-                            if (tokens.size() != 4 || tokens[2] != "from") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheVariableExist(tokens[3])) {
                                 reportError("Variable " + tokens[3] + " does not exist");
                                 _errorFlag = true;
@@ -475,11 +461,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::MULTIPLY:
-                            if (tokens.size() != 4 || tokens[2] != "by") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheVariableExist(tokens[1])) {
                                 reportError("Variable " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -512,11 +493,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::DIVIDE:
-                            if (tokens.size() != 4 || tokens[2] != "by") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheVariableExist(tokens[1])) {
                                 reportError("Variable " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -553,11 +529,6 @@ class Compiler {
                         case InstructionType::NEWLINE:
                             _needsNewline = true;
                             _needsPrint = true;
-                            if (tokens.size() != 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             assemblyInstruction = R"(
     movq $1, %rdi
     movq $1, %rdx
@@ -571,11 +542,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::EXIT:
-                            if (tokens.size() != 2) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheVariableExist(tokens[1])) {
                                 reportError("Variable " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -599,15 +565,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::IFEQUAL:
-                            if (tokens.size() != 7 ||
-                            tokens[2] != "equals" ||
-                            tokens[3] != "to" ||
-                            tokens[5] != "then" ||
-                            tokens[6] != "do") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheVariableExist(tokens[1])) {
                                 reportError("Variable " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -640,16 +597,6 @@ class Compiler {
                             _labelCounter++;
                             break;
                         case InstructionType::IFGREATER:
-                            if (tokens.size() != 8 ||
-                            tokens[2] != "is" ||
-                            tokens[3] != "greater" ||
-                            tokens[4] != "than" ||
-                            tokens[6] != "then" ||
-                            tokens[7] != "do") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheVariableExist(tokens[1])) {
                                 reportError("Variable " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -682,16 +629,6 @@ class Compiler {
                             _labelCounter++;
                             break;
                         case InstructionType::IFLESS:
-                            if (tokens.size() != 8 ||
-                            tokens[2] != "is" ||
-                            tokens[3] != "less" ||
-                            tokens[4] != "than" ||
-                            tokens[6] != "then" ||
-                            tokens[7] != "do") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheVariableExist(tokens[1])) {
                                 reportError("Variable " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -724,11 +661,6 @@ class Compiler {
                             _labelCounter++;
                             break;
                         case InstructionType::ELSE:
-                            if (tokens.size() != 2 || tokens[1] != "do") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (_conditionalMetadataStack.empty()) {
                                 reportError("'else' without a matching 'if' at line " + std::to_string(lineNumber));
                                 _errorFlag = true;
@@ -758,11 +690,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::DONE:
-                            if (tokens.size() != 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (_conditionalMetadataStack.empty()) {
                                 reportError("'done' without a matching 'if' at line " + std::to_string(lineNumber));
                                 _errorFlag = true;
@@ -793,11 +720,6 @@ class Compiler {
                             _needsBuffer = true;
                             _needsAtoi = true;
                             _needsRead = true;
-                            if (tokens.size() != 2) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheVariableExist(tokens[1])) {
                                 reportError("Variable " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -829,11 +751,6 @@ class Compiler {
                         case InstructionType::INFO:
                             _needsGetStringLength = true;
                             _needsPrint = true;
-                            if (tokens.size() == 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             assemblyInstruction = std::format(R"(
     info_{}: .asciz "INFO: )", _variableCounter);
                             _assemblyCode.addInstructionToData(assemblyInstruction);
@@ -867,11 +784,6 @@ class Compiler {
                         case InstructionType::WARNING:
                             _needsGetStringLength = true;
                             _needsPrint = true;
-                            if (tokens.size() == 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             assemblyInstruction = std::format(R"(
     warning_{}: .asciz "WARNING: )", _variableCounter);
                             _assemblyCode.addInstructionToData(assemblyInstruction);
@@ -905,11 +817,6 @@ class Compiler {
                         case InstructionType::ERROR:
                             _needsGetStringLength = true;
                             _needsPrint = true;
-                            if (tokens.size() == 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             assemblyInstruction = std::format(R"(
     error_{}: .asciz "ERROR: )", _variableCounter);
                             _assemblyCode.addInstructionToData(assemblyInstruction);
@@ -942,11 +849,6 @@ class Compiler {
                             break;
                         case InstructionType::DEBUG:
                             _needsGetStringLength = true;
-                            if (tokens.size() == 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             assemblyInstruction = std::format(R"(
     debug_{}: .asciz "DEBUG: )", _variableCounter);
                             _assemblyCode.addInstructionToData(assemblyInstruction);
@@ -980,11 +882,6 @@ class Compiler {
                         case InstructionType::PRINTSTRING:
                             _needsGetStringLength = true;
                             _needsPrint = true;
-                            if (tokens.size() == 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             assemblyInstruction = std::format(R"(
     string_{}: .asciz ")", _variableCounter);
                             _assemblyCode.addInstructionToData(assemblyInstruction);
@@ -1019,11 +916,6 @@ class Compiler {
                             _variableCounter++;
                             break;
                         case InstructionType::NOTHING:
-                            if (tokens.size() != 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             assemblyInstruction = std::format(R"(
     nop
 )");
@@ -1034,11 +926,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::FUNCTION:
-                            if (tokens.size() != 3 || tokens[2] != "does") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (doesTheAnythingAlreadyExist(tokens[1])) {
                                 reportError("Something with the same name as " + tokens[1] + " already exists");
                                 _errorFlag = true;
@@ -1059,11 +946,6 @@ class Compiler {
                             _definedFunctions.insert(tokens[1]);
                             break;
                         case InstructionType::EXECUTE:
-                            if (tokens.size() != 2) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheFunctionExist(tokens[1])) {
                                 reportError("Function " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -1079,11 +961,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::FDONE:
-                            if (tokens.size() != 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!_isInAFunction) {
                                 reportError("'fdone' outside of a function at line " + std::to_string(lineNumber));
                                 _errorFlag = true;
@@ -1102,11 +979,6 @@ class Compiler {
                             _functionStack.pop_back();
                             break;
                         case InstructionType::COMPILETIMEINFO:
-                            if (tokens.size() == 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             endMessage = "CompileTime Info: ";
                             for (uint16_t i = 1; i < tokens.size(); i++) {
                                 if (i != tokens.size() - 1) {
@@ -1119,11 +991,6 @@ class Compiler {
                             reportInfo(endMessage);
                             break;
                         case InstructionType::COMPILETIMEWARNING:
-                            if (tokens.size() == 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             endMessage = "CompileTime Warning: ";
                             for (uint16_t i = 1; i < tokens.size(); i++) {
                                 if (i != tokens.size() - 1) {
@@ -1136,11 +1003,6 @@ class Compiler {
                             reportWarning(endMessage);
                             break;
                         case InstructionType::COMPILETIMEERROR:
-                            if (tokens.size() == 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             endMessage = "CompileTime Error: ";
                             for (uint16_t i = 1; i < tokens.size(); i++) {
                                 if (i != tokens.size() - 1) {
@@ -1153,11 +1015,6 @@ class Compiler {
                             reportError(endMessage);
                             break;
                         case InstructionType::COMPILETIMEDEBUG:
-                            if (tokens.size() == 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             endMessage = "CompileTime Debug: ";
                             for (uint16_t i = 1; i < tokens.size(); i++) {
                                 if (i != tokens.size() - 1) {
@@ -1170,11 +1027,6 @@ class Compiler {
                             reportDebug(endMessage);
                             break;
                         case InstructionType::MACRO:
-                            if (tokens.size() < 4 || tokens[2] != "is") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (doesTheAnythingAlreadyExist(tokens[1])) {
                                 reportError("Something with the same name as " + tokens[1] + " already exists");
                                 _errorFlag = true;
@@ -1208,15 +1060,6 @@ class Compiler {
                             _definedMacroVariables[tokens[1]] = tokens[3];
                             break;
                         case InstructionType::COMPILETIMEIF:
-                            if (tokens.size() != 7 ||
-                                tokens[2] != "equals" ||
-                                tokens[3] != "to" ||
-                                tokens[5] != "then" ||
-                                tokens[6] != "do") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheMacroExist(tokens[1])) {
                                 reportError("Macro " + tokens[1] + " does not exist");
                                 _errorFlag = true;
@@ -1232,11 +1075,6 @@ class Compiler {
                             _conditionalCounter++;
                             break;
                         case InstructionType::COMPILETIMEDONE:
-                            if (tokens.size() != 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (_compileTimeIfStack.empty()) {
                                 reportError("'done' without a matching 'if' at line " + std::to_string(lineNumber));
                                 _errorFlag = true;
@@ -1246,11 +1084,6 @@ class Compiler {
                             _compileTimeIfStack.pop_back();
                             break;
                         case InstructionType::MARK:
-                            if (tokens.size() != 2) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (_isInAFunction) {
                                 reportError("'mark' is not allowed inside a function at line " + std::to_string(lineNumber));
                                 _errorFlag = true;
@@ -1268,11 +1101,6 @@ class Compiler {
                             _definedMarks.insert(tokens[1]);
                             break;
                         case InstructionType::GOTO:
-                            if (tokens.size() != 3 || tokens[0] != "go" || tokens[1] != "to") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (_isInAFunction) {
                                 reportError("'go to' is not allowed inside a function at line " + std::to_string(lineNumber));
                                 _errorFlag = true;
@@ -1289,15 +1117,6 @@ class Compiler {
                             _assemblyCode.addInstructionToText(assemblyInstruction);
                             break;
                         case InstructionType::NEWARRAY:
-                            if (tokens.size() != 6 ||
-                                tokens[0] != "new" ||
-                                tokens[1] != "array" ||
-                                tokens[3] != "with" ||
-                                tokens[5] != "elements") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (doesTheAnythingAlreadyExist(tokens[2])) {
                                 reportError("Something with the same name as " + tokens[2] + " already exists");
                                 _errorFlag = true;
@@ -1317,19 +1136,6 @@ class Compiler {
                             _definedArrays.push_back({ tokens[2], arraySize });
                             break;
                         case InstructionType::GETELEMENT:
-                            if (tokens.size() != 11 ||
-                                tokens[0] != "get" ||
-                                tokens[1] != "element" ||
-                                tokens[3] != "from" ||
-                                tokens[4] != "array" ||
-                                tokens[6] != "and" ||
-                                tokens[7] != "put" ||
-                                tokens[8] != "it" ||
-                                tokens[9] != "into") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheArrayExist(tokens[5])) {
                                 reportError("Array " + tokens[5] + " does not exist");
                                 _errorFlag = true;
@@ -1389,17 +1195,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::SETELEMENT:
-                            if (tokens.size() != 9 ||
-                                tokens[0] != "set" ||
-                                tokens[1] != "element" ||
-                                tokens[3] != "from" ||
-                                tokens[4] != "array" ||
-                                tokens[6] != "to" ||
-                                tokens[7] != "be") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheArrayExist(tokens[5])) {
                                 reportError("Array " + tokens[5] + " does not exist");
                                 _errorFlag = true;
@@ -1459,11 +1254,6 @@ class Compiler {
                             }
                             break;
                         case InstructionType::EDITMACRO:
-                            if (tokens.size() != 4 || tokens[2] != "to") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (doesTheStringMacroExist(tokens[1])) {
                                 reportError("String macros cannot be edited");
                                 _errorFlag = true;
@@ -1483,19 +1273,9 @@ class Compiler {
                             break;
                         case InstructionType::TERMNINATECOMPILATION:
                             _needsGetStringLength = true;
-                            if (tokens.size() != 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             _terminateCompilationFlag = true;
                             break;
                         case InstructionType::MACROFUNCTION:
-                            if (tokens.size() != 3 || tokens[2] != "does") {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (doesTheAnythingAlreadyExist(tokens[1])) {
                                 reportError("Something with the same name as " + tokens[1] + " already exists");
                                 _errorFlag = true;
@@ -1506,11 +1286,6 @@ class Compiler {
                             _currentMacroFunctionName = tokens[1];
                             break;
                         case InstructionType::MACROFDONE:
-                            if (tokens.size() != 1) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!_isInsideAMacroFunction) {
                                 reportError("'#fdone' outside of a macro function at line " + std::to_string(lineNumber));
                                 _errorFlag = true;
@@ -1524,11 +1299,6 @@ class Compiler {
                             _isInsideAMacroFunction = false;
                             break;
                         case InstructionType::MACROEXECUTE:
-                            if (tokens.size() != 2) {
-                                reportError("Invalid instruction: " + line + " at line " + std::to_string(lineNumber));
-                                _errorFlag = true;
-                                continue;
-                            }
                             if (!doesTheMacroFunctionExist(tokens[1])) {
                                 reportError("Macro function " + tokens[1] + " does not exist");
                                 _errorFlag = true;
