@@ -141,7 +141,6 @@ class Compiler {
                 if (op == "new") return InstructionType::NEW;
                 if (op == "print") return InstructionType::PRINT;
                 if (op == "read") return InstructionType::READ;
-                if (op == "wait") return InstructionType::WAIT;
                 if (op == "exit") return InstructionType::EXIT;
                 if (op == "mark") return InstructionType::MARK;
                 if (op == "execute") return InstructionType::EXECUTE;
@@ -154,6 +153,7 @@ class Compiler {
                 if (op == "#function" && tokens[2] == "does") return InstructionType::MACROFUNCTION;
             }
             if (count == 4) {
+                if (op == "wait" && tokens[1] == "for" && tokens[3] == "milliseconds") return InstructionType::WAIT;
                 if (op == "add" && tokens[2] == "to") return InstructionType::ADD;
                 if (op == "subtract" && tokens[2] == "from") return InstructionType::SUBTRACT;
                 if (op == "multiply" && tokens[2] == "by") return InstructionType::MULTIPLY;
@@ -545,8 +545,8 @@ class Compiler {
                             }
                             break;
                         case InstructionType::WAIT:
-                            if (!doesTheVariableExist(tokens[1])) {
-                                reportError("Variable " + tokens[1] + " does not exist");
+                            if (!doesTheVariableExist(tokens[2])) {
+                                reportError("Variable " + tokens[2] + " does not exist");
                                 _errorFlag = true;
                                 continue;
                             }
@@ -555,12 +555,12 @@ class Compiler {
                                 assemblyInstruction = std::format(R"(
     movq {}(%rip), %rax
     call RESERVED_wait_BY_LANGUAGE
-)", tokens[1]);
+)", tokens[2]);
                             } else {
                                 assemblyInstruction = std::format(R"(
     movslq {}(%rip), %rax
     call RESERVED_wait_BY_LANGUAGE
-)", tokens[1]);
+)", tokens[2]);
                             }
                             if (_isInAFunction) {
                                 _assemblyCode.addInstructionToFunctions(assemblyInstruction);
