@@ -91,6 +91,7 @@ class Compiler {
         bool _needsNewline;
         bool _needsRead;
         bool _needsPrint;
+        bool _needsWait;
         bool _isInsideAMacroFunction;
         bool _isExecutingAMacroFunction;
         std::vector<ConditionalMetadata> _conditionalMetadataStack;
@@ -140,6 +141,7 @@ class Compiler {
                 if (op == "new") return InstructionType::NEW;
                 if (op == "print") return InstructionType::PRINT;
                 if (op == "read") return InstructionType::READ;
+                if (op == "wait") return InstructionType::WAIT;
                 if (op == "exit") return InstructionType::EXIT;
                 if (op == "mark") return InstructionType::MARK;
                 if (op == "execute") return InstructionType::EXECUTE;
@@ -265,6 +267,7 @@ class Compiler {
             _needsNewline = false;
             _needsRead = false;
             _needsPrint = false;
+            _needsWait = false;
             _isInsideAMacroFunction = false;
             if (!_sourceCodeFile.is_open()) {
                 reportError("Failed to open source code file: " + filename);
@@ -535,6 +538,30 @@ class Compiler {
     leaq newline(%rip), %rsi
     call RESERVED_print_BY_LANGUAGE
 )";
+                            if (_isInAFunction) {
+                                _assemblyCode.addInstructionToFunctions(assemblyInstruction);
+                            } else {
+                                _assemblyCode.addInstructionToText(assemblyInstruction);
+                            }
+                            break;
+                        case InstructionType::WAIT:
+                            if (!doesTheVariableExist(tokens[1])) {
+                                reportError("Variable " + tokens[1] + " does not exist");
+                                _errorFlag = true;
+                                continue;
+                            }
+                            _needsWait = true;
+                            if (_is64Bits) {
+                                assemblyInstruction = std::format(R"(
+    movq {}(%rip), %rax
+    call RESERVED_wait_BY_LANGUAGE
+)", tokens[1]);
+                            } else {
+                                assemblyInstruction = std::format(R"(
+    movslq {}(%rip), %rax
+    call RESERVED_wait_BY_LANGUAGE
+)", tokens[1]);
+                            }
                             if (_isInAFunction) {
                                 _assemblyCode.addInstructionToFunctions(assemblyInstruction);
                             } else {
@@ -1443,6 +1470,31 @@ RESERVED_read_BY_LANGUAGE:
 
 )";
                 _assemblyCode.addInstructionToFunctions(readAssemblyCode);
+            }
+            if (_needsWait) {
+                std::string waitBufferAssemblyCode = R"(
+RESERVED_wait_buffer_BY_LANGUAGE: .zero 16
+)";
+                _assemblyCode.addInstructionToBss(waitBufferAssemblyCode);
+                std::string waitAssemblyCode = R"(
+RESERVED_wait_BY_LANGUAGE:
+    testq %rax, %rax
+    jle RESERVED_wait_BY_LANGUAGE_done
+    xorq %rdx, %rdx
+    movq $1000, %rcx
+    divq %rcx
+    imulq $1000000, %rdx
+    leaq RESERVED_wait_buffer_BY_LANGUAGE(%rip), %rdi
+    movq %rax, (%rdi)
+    movq %rdx, 8(%rdi)
+    xorq %rsi, %rsi
+    movq $35, %rax
+    syscall
+RESERVED_wait_BY_LANGUAGE_done:
+    ret
+
+)";
+                _assemblyCode.addInstructionToFunctions(waitAssemblyCode);
             }
             std::string exitFunctionAssemblyCode = R"(
 RESERVED_exit_BY_LANGUAGE:

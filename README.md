@@ -125,6 +125,7 @@ instruction by whitespace.
 | `if` | `if X is less than Y then do` | Run the block only when `X < Y`. |
 | `else` | `else do` | Begin the block that runs only when the matching `if` condition was false. Optional. |
 | `done` | `done` | Close the most recently opened `if` block. |
+| `wait` | `wait X` | Pause for the number of milliseconds stored in variable `X`. Zero or negative values skip the pause. |
 | `exit` | `exit X` | Terminate the program with exit code `X`. |
 | `function` | `function NAME does` | Begin a function definition named `NAME`. |
 | `fdone` | `fdone` | End the current function definition. |
