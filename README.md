@@ -693,12 +693,25 @@ If no `exit` runs, the program still terminates cleanly with exit code `0`
 
 ## Example program
 
-Copy the program below into a file (for example `test.txt`) to try out macros,
-arrays, functions, marks, and conditionals. It prints ten Fibonacci-style sums
-and exits with code `0`:
+Save the program below as `test.txt`. It prints the first 20 Fibonacci numbers,
+starting at one, with a one-second pause before each number. Change
+`ITERATIONS` to adjust the number of lines or `DELAY` to set the pause in
+milliseconds.
+
+The array starts with `0` and `1`. Each iteration saves the current pair in
+`tmp1` and `tmp2`. The macro function `addFibonacciIntoSum` resets `sum` to
+zero and adds the two values. The program stores `tmp2` and `sum` as the next
+pair and prints `tmp2`, the second value of the original pair.
 
 ```
-#macro ITERATIONS is 10
+#function addFibonacciIntoSum does
+    set sum to be 0
+    add tmp1 to sum
+    add tmp2 to sum
+#fdone
+
+#macro ITERATIONS is 20
+#macro DELAY is 1000
 
 new tmp1
 new tmp2
@@ -707,14 +720,15 @@ new finishValue
 new sum
 new i
 new zero
+new delay
 
 set tmp1 to be 0
 set tmp2 to be 1
 set counter to be 0
 set finishValue to be ITERATIONS
-set sum to be 0
 set i to be 1
 set zero to be 0
+set delay to be DELAY
 
 function finish does
     exit zero
@@ -731,22 +745,21 @@ if counter equals to finishValue then do
     execute finish
 done
 
+wait for delay milliseconds
+
 set i to be 1
 get element i from array fibonacci and put it into tmp1
 set i to be 2
 get element i from array fibonacci and put it into tmp2
-get element i from array fibonacci and put it into sum
 
-add tmp1 to sum
-add tmp2 to sum
+#execute addFibonacciIntoSum
 
-get element i from array fibonacci and put it into tmp2
 set i to be 1
 set element i from array fibonacci to be tmp2
 set i to be 2
 set element i from array fibonacci to be sum
 
-print sum
+print tmp2
 newline
 
 set i to be 1
@@ -763,16 +776,26 @@ go to loop
 Sample output:
 
 ```
+1
+1
 2
+3
 5
-12
-29
-70
-169
-408
-985
-2378
-5741
+8
+13
+21
+34
+55
+89
+144
+233
+377
+610
+987
+1597
+2584
+4181
+6765
 ```
 
 A minimal program that only exits with a code (save as `exitDemo.txt`):
